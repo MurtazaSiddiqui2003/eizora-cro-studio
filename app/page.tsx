@@ -56,7 +56,7 @@ function NewAudit() {
       <label className="field-label" htmlFor="website-url">WEBSITE URL</label><div className="url-field"><Globe2 size={18} /><input id="website-url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://yourwebsite.com" /><span className="url-secure"><ShieldCheck size={14} /> Public URL</span></div>
       <div className="form-step form-step-two"><span>02</span><div><h2>Choose your audit scope</h2><p>You’ll be able to refine the pages and checks later.</p></div></div>
       <div className="audit-types">{types.map(({ name, desc, icon: Icon }) => <button key={name} className={`audit-type ${type === name ? "audit-type-active" : ""}`} onClick={() => setType(name)}><span className="type-icon"><Icon size={18} /></span><span><strong>{name}</strong><small>{desc}</small></span><span className="type-radio" /></button>)}</div>
-      <div className="form-footer"><span><ShieldCheck size={15} /> No account required to get started</span><button className="primary-button" disabled={!/^https?:\/\//i.test(url.trim())} onClick={() => {}}>Continue <ArrowRight size={16} /></button></div>
+      <div className="form-footer"><span><ShieldCheck size={15} /> No account required to get started</span><button className="primary-button" disabled>Analysis engine coming next</button></div>
       <div className="coming-note"><Clock3 size={14} /> The live analysis engine is the next milestone. This screen is the starting workflow.</div>
     </div>
   </div>;
