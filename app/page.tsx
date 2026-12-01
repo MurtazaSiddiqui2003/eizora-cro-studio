@@ -1,0 +1,84 @@
+"use client";
+import { useState } from "react";
+import { Activity, ArrowDownRight, ArrowRight, BarChart3, Bell, ChevronDown, CircleHelp, ClipboardCheck, Clock3, FileText, Gauge, Globe2, LayoutDashboard, Menu, Plus, Search, Settings2, ShieldCheck, ShoppingBag, Sparkles, Target, X, Zap } from "lucide-react";
+
+type Section = "Overview" | "New audit" | "Audit history" | "Findings" | "Reports";
+const navItems: { label: Section; icon: typeof LayoutDashboard }[] = [
+  { label: "Overview", icon: LayoutDashboard }, { label: "New audit", icon: Plus },
+  { label: "Audit history", icon: Clock3 }, { label: "Findings", icon: ClipboardCheck }, { label: "Reports", icon: FileText },
+];
+function BrandMark() { return <div className="brand-mark" aria-hidden="true"><span /><span /><span /></div>; }
+
+function Sidebar({ active, onNavigate, open, onClose }: { active: Section; onNavigate: (section: Section) => void; open: boolean; onClose: () => void }) {
+  return <>
+    {open && <button className="mobile-scrim" aria-label="Close menu" onClick={onClose} />}
+    <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
+      <div className="brand-row"><BrandMark /><div className="brand-copy"><strong>eizora<span>.</span></strong><small>CRO STUDIO</small></div><button className="icon-button sidebar-close" onClick={onClose} aria-label="Close navigation"><X size={18} /></button></div>
+      <div className="workspace-switch"><div className="workspace-avatar">E</div><div className="workspace-copy"><strong>Eizora Workspace</strong><span>Personal workspace</span></div><ChevronDown size={15} className="muted-icon" /></div>
+      <div className="nav-label">WORKSPACE</div>
+      <nav className="main-nav">{navItems.map(({ label, icon: Icon }) => <button key={label} onClick={() => { onNavigate(label); onClose(); }} className={`nav-item ${active === label ? "nav-active" : ""}`}><Icon size={17} strokeWidth={1.8} /><span>{label}</span>{label === "New audit" && <span className="nav-plus">+</span>}</button>)}</nav>
+      <div className="sidebar-bottom">
+        <div className="sidebar-tip"><div className="tip-icon"><Sparkles size={16} /></div><strong>Better experiences.<br />Better outcomes.</strong><p>Find the friction. Fix what matters.</p></div>
+        <button className="nav-item muted-nav"><Settings2 size={17} /><span>Settings</span></button><button className="nav-item muted-nav"><CircleHelp size={17} /><span>Help &amp; support</span></button>
+        <div className="sidebar-footer"><span className="status-dot" /> All systems operational</div><div className="powered">AN EIZORA LABS PRODUCT</div>
+      </div>
+    </aside>
+  </>;
+}
+
+function Overview({ onStart }: { onStart: () => void }) {
+  return <div className="page-content">
+    <div className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-line" /> YOUR CONVERSION WORKSPACE</div><h1>Good work starts<br className="mobile-break" /> with <span>good insight.</span></h1><p className="page-subtitle">Understand your website. Uncover friction. Make every visit count.</p></div><button className="primary-button" onClick={onStart}><Plus size={17} /> Start a new audit <ArrowRight size={16} /></button></div>
+    <div className="metrics-grid">
+      <div className="metric-card"><div className="metric-top"><span>Total audits</span><span className="metric-icon blue"><Activity size={17} /></span></div><div className="metric-value">0</div><div className="metric-foot">Your audit activity will appear here</div></div>
+      <div className="metric-card"><div className="metric-top"><span>Average CRO score</span><span className="metric-icon violet"><Gauge size={17} /></span></div><div className="metric-value metric-muted">—<small>/ 100</small></div><div className="metric-foot">Available after your first audit</div></div>
+      <div className="metric-card"><div className="metric-top"><span>Open findings</span><span className="metric-icon amber"><Target size={17} /></span></div><div className="metric-value">0</div><div className="metric-foot">No unresolved findings yet</div></div>
+      <div className="metric-card"><div className="metric-top"><span>Reports created</span><span className="metric-icon green"><FileText size={17} /></span></div><div className="metric-value">0</div><div className="metric-foot">Your exported reports will appear here</div></div>
+    </div>
+    <div className="content-grid">
+      <section className="panel recent-panel"><div className="panel-heading"><div><h2>Recent audits</h2><p>Your latest website analyses</p></div><button className="text-button" onClick={onStart}>New audit <ArrowRight size={14} /></button></div>
+        <div className="empty-state"><div className="empty-illustration"><div className="empty-orbit orbit-one" /><div className="empty-orbit orbit-two" /><div className="empty-center"><Globe2 size={25} /></div><span className="orbit-dot dot-a" /><span className="orbit-dot dot-b" /><span className="orbit-dot dot-c" /></div><h3>Your first insight is one audit away</h3><p>Run an analysis on your website to start uncovering opportunities to improve its user experience and conversion journey.</p><button className="secondary-button" onClick={onStart}><Plus size={16} /> Create your first audit</button></div>
+      </section>
+      <section className="panel side-panel"><div className="panel-heading"><div><h2>How it works</h2><p>A clear path to better experiences</p></div><span className="sparkle-small"><Sparkles size={17} /></span></div>
+        <div className="steps-list"><div className="step-item"><div className="step-number">01</div><div><strong>Enter your website</strong><p>Start with a URL or choose a guided audit.</p></div></div><div className="step-item"><div className="step-number">02</div><div><strong>Discover friction</strong><p>Review evidence-backed UX and CRO findings.</p></div></div><div className="step-item"><div className="step-number">03</div><div><strong>Prioritize improvements</strong><p>Focus on the changes that matter most.</p></div></div><div className="step-item"><div className="step-number">04</div><div><strong>Track your progress</strong><p>Compare audits and share clear reports.</p></div></div></div>
+        <div className="principle-note"><ShieldCheck size={16} /><span>Evidence first. No invented metrics or conversion claims.</span></div>
+      </section>
+    </div>
+    <div className="bottom-strip"><div className="strip-icon"><Zap size={17} /></div><div><strong>Built for clarity, not vanity metrics.</strong><span>Every finding will distinguish what we observed from what still needs verification.</span></div><ArrowDownRight size={17} className="strip-arrow" /></div>
+  </div>;
+}
+
+function NewAudit() {
+  const [url, setUrl] = useState(""); const [type, setType] = useState("Full website");
+  const types = [{ name: "Full website", desc: "A broad look at your website", icon: Globe2 }, { name: "Landing page", desc: "Focus on one campaign page", icon: Target }, { name: "E-commerce", desc: "Product and shopping journey", icon: ShoppingBag }];
+  return <div className="page-content inner-page"><div className="eyebrow"><span className="eyebrow-line" /> WEBSITE ANALYSIS</div><h1>Start a <span>new audit.</span></h1><p className="page-subtitle">Choose what you want to examine. We’ll build your evidence-led audit workflow here.</p>
+    <div className="audit-form-card"><div className="form-step"><span>01</span><div><h2>Which website should we look at?</h2><p>Enter the public URL you want to analyze.</p></div></div>
+      <label className="field-label" htmlFor="website-url">WEBSITE URL</label><div className="url-field"><Globe2 size={18} /><input id="website-url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://yourwebsite.com" /><span className="url-secure"><ShieldCheck size={14} /> Public URL</span></div>
+      <div className="form-step form-step-two"><span>02</span><div><h2>Choose your audit scope</h2><p>You’ll be able to refine the pages and checks later.</p></div></div>
+      <div className="audit-types">{types.map(({ name, desc, icon: Icon }) => <button key={name} className={`audit-type ${type === name ? "audit-type-active" : ""}`} onClick={() => setType(name)}><span className="type-icon"><Icon size={18} /></span><span><strong>{name}</strong><small>{desc}</small></span><span className="type-radio" /></button>)}</div>
+      <div className="form-footer"><span><ShieldCheck size={15} /> No account required to get started</span><button className="primary-button" disabled={!/^https?:\/\//i.test(url.trim())} onClick={() => {}}>Continue <ArrowRight size={16} /></button></div>
+      <div className="coming-note"><Clock3 size={14} /> The live analysis engine is the next milestone. This screen is the starting workflow.</div>
+    </div>
+  </div>;
+}
+
+function EmptySection({ section }: { section: Section }) {
+  const copy: Record<Section, [string, string]> = {
+    "Audit history": ["Your audit history starts here", "Completed website audits will be saved here so you can revisit findings and compare improvements."],
+    "Findings": ["No findings to review yet", "Once you run an audit, observed issues and potential friction points will be organized here by priority."],
+    "Reports": ["Your reports will live here", "Turn completed audits into clear, shareable reports with evidence and prioritized recommendations."],
+    "Overview": ["Nothing here yet", "Start with your first audit."], "New audit": ["Start an audit", "Enter a website URL to begin."]
+  };
+  return <div className="page-content inner-page"><div className="eyebrow"><span className="eyebrow-line" /> WORKSPACE</div><h1>{section === "Audit history" ? <>Audit <span>history.</span></> : <>{section.split(" ")[0]} <span>{section.split(" ").slice(1).join(" ") || "workspace"}.</span></>}</h1><p className="page-subtitle">{copy[section][1]}</p><div className="placeholder-panel"><div className="placeholder-icon"><BarChart3 size={24} /></div><h2>{copy[section][0]}</h2><p>{copy[section][1]}</p></div></div>;
+}
+
+export default function Home() {
+  const [active, setActive] = useState<Section>("Overview"); const [menuOpen, setMenuOpen] = useState(false);
+  return <div className="app-shell"><Sidebar active={active} onNavigate={setActive} open={menuOpen} onClose={() => setMenuOpen(false)} />
+    <main className="main-area"><header className="topbar"><div className="topbar-left"><button className="icon-button menu-trigger" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={19} /></button><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div></div>
+      <div className="topbar-right"><div className="topbar-status"><span className="status-dot" /> <span>Workspace ready</span></div><button className="icon-button" aria-label="Search"><Search size={18} /></button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="user-avatar">M</div></div></header>
+      {active === "Overview" ? <Overview onStart={() => setActive("New audit")} /> : active === "New audit" ? <NewAudit /> : <EmptySection section={active} />}
+      <footer className="app-footer"><span>© 2026 Eizora Labs</span><span>We build. We improve. We grow.</span><span>CRO Studio <b>·</b> v0.1.0</span></footer>
+    </main>
+  </div>;
+}
