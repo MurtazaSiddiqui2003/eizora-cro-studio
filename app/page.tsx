@@ -50,7 +50,7 @@ function Overview({ onStart }: { onStart: () => void }) {
 
 type AuditResult = {
   url: string; analyzedAt: string; note: string;
-  page: { title: string | null; description: string | null; h1Count: number; headings: { level: string; text: string }[]; imageCount: number; imagesMissingAlt: number; linkCount: number; formCount: number; ctaCount: number; hasViewport: boolean; canonical: string | null };
+  page: { title: string | null; description: string | null; h1Count: number; headings: { level: string; text: string }[]; imageCount: number; imagesMissingAlt: number; imagesEmptyAlt: number; linkCount: number; formCount: number; ctaCount: number; hasViewport: boolean; canonical: string | null };
   findings: { id: string; title: string; category: string; severity: string; status: string; confidence: string; evidence: string; recommendation: string }[];
 };
 function NewAudit() {
@@ -78,7 +78,7 @@ function NewAudit() {
       {result && <div className="analysis-results">
         <div className="results-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> ANALYSIS COMPLETE</div><h2>{result.page.title || "Untitled page"}</h2><p>{result.url}</p></div><span className="result-count">{result.findings.length} findings</span></div>
         <div className="page-facts">
-          <div><strong>{result.page.h1Count}</strong><span>H1 headings</span></div><div><strong>{result.page.imageCount}</strong><span>Images</span></div><div><strong>{result.page.imagesMissingAlt}</strong><span>Missing alt</span></div><div><strong>{result.page.ctaCount}</strong><span>CTA labels</span></div><div><strong>{result.page.linkCount}</strong><span>Links</span></div><div><strong>{result.page.formCount}</strong><span>Forms</span></div>
+          <div><strong>{result.page.h1Count}</strong><span>H1 headings</span></div><div><strong>{result.page.imageCount}</strong><span>Images</span></div><div><strong>{result.page.imagesMissingAlt}</strong><span>No alt attribute</span></div><div><strong>{result.page.imagesEmptyAlt}</strong><span>Empty alt</span></div><div><strong>{result.page.ctaCount}</strong><span>CTA labels</span></div><div><strong>{result.page.linkCount}</strong><span>Links</span></div><div><strong>{result.page.formCount}</strong><span>Forms</span></div>
         </div>
         <div className="findings-list">{result.findings.length ? result.findings.map(item => <article className="finding-card" key={item.id}><div className="finding-top"><span className="finding-category">{item.category}</span><span className={`severity severity-${item.severity.toLowerCase()}`}>{item.severity}</span></div><h3>{item.title}</h3><p className="finding-evidence"><strong>Observed evidence:</strong> {item.evidence}</p><p><strong>Recommendation:</strong> {item.recommendation}</p><div className="finding-meta"><span>{item.status}</span><span>Confidence: {item.confidence}</span></div></article>) : <p>No issues were detected by these initial checks. This does not mean the page is fully optimized.</p>}</div>
         <p className="analysis-disclaimer"><ShieldCheck size={15} /> {result.note}</p>
