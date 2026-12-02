@@ -165,21 +165,37 @@ function analyze(html: string, finalUrl: string) {
     const attributes = m[1];
     const hasAlt = /(?:^|\s)alt\s*=/i.test(attributes);
     const alt = attr(attributes, "alt");
-    const src = attr(attributes, "src") || attr(attributes, "data-src") || attr(attributes, "data-lazy-src");
+    const srcset = attr(attributes, "srcset") || attr(attributes, "data-srcset");
+    const srcCandidate = attr(attributes, "src") || attr(attributes, "data-src") || attr(attributes, "data-lazy-src") || attr(attributes, "data-original") || attr(attributes, "data-image") || (srcset ? srcset.split(",")[0].trim().split(/\s+/)[0] : "");
     const className = attr(attributes, "class").toLowerCase();
     const role = attr(attributes, "role").toLowerCase();
     const ariaHidden = attr(attributes, "aria-hidden").toLowerCase() === "true";
-    const nearby = html.slice(Math.max(0, (m.index || 0) - 450), Math.min(html.length, (m.index || 0) + m[0].length + 450)).toLowerCase();
-    const context = className + " " + src.toLowerCase() + " " + nearby;
-    const productContext = /product|variant|collection-item|product-card|product__|product-image|product_image|shopify-product|woocommerce/.test(context);
+    const before = html.slice(0, m.index || 0);
+    const ancestorTags = [...before.matchAll(/<([a-z][\w:-]*)\b([^>]*)>|<\/([a-z][\w:-]*)\s*>/gi)].slice(-30);
+    const stack: { tag: string; attrs: string }[] = [];
+    const voidTags = new Set(["area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"]);
+    for (const token of ancestorTags) {
+      const tag = (token[1] || token[3] || "").toLowerCase();
+      if (!tag) continue;
+      if (token[3]) {
+        const at = stack.map((entry) => entry.tag).lastIndexOf(tag);
+        if (at >= 0) stack.splice(at);
+      } else if (!voidTags.has(tag) && !token[2]?.trimEnd().endsWith("/")) {
+        stack.push({ tag, attrs: token[2] || "" });
+      }
+    }
+    const ancestors = stack.slice(-4).map((entry) => entry.tag + " " + attr(entry.attrs, "class") + " " + attr(entry.attrs, "id") + " " + attr(entry.attrs, "data-testid")).join(" ").toLowerCase();
+    const ownContext = className + " " + attr(attributes, "id").toLowerCase() + " " + srcCandidate.toLowerCase();
+    const blockedContext = /\b(collection|collection-grid|collection-list|blog|article|post|journal|navigation|navbar|header|footer|menu|breadcrumb|recommendation|related-products)\b/.test(ancestors);
+    const productDetailContext = !blockedContext && /product__media|product-media|product-gallery|product-single|product_detail|product-detail|data-product-media|data-product-image|product-main-image/.test(ownContext + " " + ancestors);
+    const contentContext = /\b(collection|collection-grid|collection-list|blog|article|post|journal|navigation|navbar|header|footer|menu|breadcrumb)\b/.test(ancestors);
     const decorativeSignal = role === "presentation" || role === "none" || ariaHidden ||
-      /(^|\s)(icon|decorative|separator|divider)(\s|$)/.test(className);
-    const likelyDecorative = decorativeSignal || /\.svg(?:[?#]|$)/i.test(src) && /icon|sprite|decorative|logo-mark/.test(context);
-    const classification = !hasAlt ? "missing-alt" : alt ? "has-alt" : productContext ? "product-context" : likelyDecorative ? "likely-decorative" : "manual-review";
-    const reason = !hasAlt ? "No alt attribute was found." : alt ? "A non-empty alt attribute is present." : productContext ? "Empty alt with product-related markup or filename signals." : likelyDecorative ? "Empty alt with a presentation, hidden, icon, or decorative signal." : "Empty alt without a strong product or decorative signal; visual review is needed.";
+      /(^|[\s_-])(decorative|separator|divider|spacer)([\s_-]|$)/.test(className);
+    const classification = !hasAlt ? "missing-alt" : alt ? "has-alt" : productDetailContext ? "product-context" : contentContext ? "content-context" : decorativeSignal ? "likely-decorative" : "manual-review";
+    const reason = !hasAlt ? "No alt attribute was found." : alt ? "A non-empty alt attribute is present." : productDetailContext ? "Found explicit product-detail media/gallery markup in the image or its nearby container." : contentContext ? "Image is inside blog, collection, navigation, or other editorial/site-chrome markup; not treated as a product-detail image." : decorativeSignal ? "Explicit presentation, hidden, or decorative markup signal was found." : "No reliable product-detail or decorative signal was found; visual review is needed.";
     let absoluteSrc = "";
-    try { const parsed = src ? new URL(src, finalUrl) : null; absoluteSrc = parsed && ["http:", "https:"].includes(parsed.protocol) ? parsed.toString() : ""; } catch { absoluteSrc = ""; }
-    return { index: index + 1, hasAlt, alt, src: absoluteSrc, className: attr(attributes, "class"), role, ariaHidden, productContext, likelyDecorative, classification, reason };
+    try { const parsed = srcCandidate ? new URL(srcCandidate, finalUrl) : null; absoluteSrc = parsed && ["http:", "https:"].includes(parsed.protocol) ? parsed.toString() : ""; } catch { absoluteSrc = ""; }
+    return { index: index + 1, hasAlt, alt, src: absoluteSrc, className: attr(attributes, "class"), role, ariaHidden, productContext: productDetailContext, classification, reason };
   });
   const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].map((m) => ({
     text: decodeText(m[2].replace(/<[^>]*>/g, " ")),
@@ -211,9 +227,10 @@ function analyze(html: string, finalUrl: string) {
 
   const missingAltAttribute = imageElements.filter((img) => !img.hasAlt).length;
   const emptyAltImages = imageElements.filter((img) => img.hasAlt && !img.alt);
-  const emptyAltProductContext = emptyAltImages.filter((img) => img.productContext).length;
-  const emptyAltLikelyDecorative = emptyAltImages.filter((img) => !img.productContext && img.likelyDecorative).length;
-  const emptyAltManualReview = emptyAltImages.length - emptyAltProductContext - emptyAltLikelyDecorative;
+  const emptyAltProductContext = emptyAltImages.filter((img) => img.classification === "product-context").length;
+  const emptyAltLikelyDecorative = emptyAltImages.filter((img) => img.classification === "likely-decorative").length;
+  const emptyAltContentContext = emptyAltImages.filter((img) => img.classification === "content-context").length;
+  const emptyAltManualReview = emptyAltImages.length - emptyAltProductContext - emptyAltLikelyDecorative - emptyAltContentContext;
   const missingAltProductContext = imageElements.filter((img) => !img.hasAlt && img.productContext).length;
 
   if (!title) findings.push(finding("title-missing", "Page title not detected", "SEO & clarity", "Medium", "No non-empty <title> element was found in the returned HTML.", "Add a concise, page-specific title that communicates the page topic and brand.", "High"));
@@ -239,7 +256,7 @@ function analyze(html: string, finalUrl: string) {
       title: title || null, description: description || null,
       h1Count: h1s.length, headings: headings.slice(0, 40),
       imageCount: imageElements.length, imagesMissingAlt: missingAltAttribute,
-      imagesEmptyAlt: emptyAltImages.length, imagesEmptyAltProductContext: emptyAltProductContext,
+      imagesEmptyAlt: emptyAltImages.length, imagesEmptyAltProductContext: emptyAltProductContext, imagesEmptyAltContentContext: emptyAltContentContext,
       imagesEmptyAltLikelyDecorative: emptyAltLikelyDecorative, imagesEmptyAltManualReview: emptyAltManualReview,
       imagesMissingAltProductContext: missingAltProductContext,
       linkCount: links.length, formCount: forms.length,
