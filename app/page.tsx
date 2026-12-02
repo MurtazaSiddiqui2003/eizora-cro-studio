@@ -61,7 +61,7 @@ function EvidenceExplorer({ page }: { page: AuditPage }) {
   const filteredImages = page.imageEvidence.filter((image) => filter === "all" || image.classification === filter);
   const filters = [{ id: "all", label: "All images" }, { id: "product-context", label: "Product context" }, { id: "likely-decorative", label: "Likely decorative" }, { id: "manual-review", label: "Needs review" }, { id: "missing-alt", label: "No alt attribute" }];
   return <section className="evidence-explorer">
-    <div className="evidence-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> INSPECT THE SOURCE</div><h2>Evidence explorer</h2><p>Review the actual elements behind the analyzer’s classifications.</p></div><span className="evidence-limit">Up to 120 images · 100 CTAs</span></div>
+    <div className="evidence-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> INSPECT THE SOURCE</div><h2>Evidence explorer</h2><p>Review the actual elements behind the analyzer’s classifications.</p></div><span className="evidence-limit">Up to 200 flagged images · 100 CTAs</span></div>
     <details className="evidence-group" open>
       <summary><span>Image evidence</span><span>{page.imageEvidence.length} elements captured</span></summary>
       <div className="evidence-body">
