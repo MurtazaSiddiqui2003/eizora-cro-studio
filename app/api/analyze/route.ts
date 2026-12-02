@@ -206,7 +206,7 @@ function analyze(html: string, finalUrl: string) {
   const missingAltAttribute = imageElements.filter((img) => !img.hasAlt).length;
   const emptyAltImages = imageElements.filter((img) => img.hasAlt && !img.alt);
   const emptyAltProductContext = emptyAltImages.filter((img) => img.productContext).length;
-  const emptyAltLikelyDecorative = emptyAltImages.filter((img) => img.likelyDecorative).length;
+  const emptyAltLikelyDecorative = emptyAltImages.filter((img) => !img.productContext && img.likelyDecorative).length;
   const emptyAltManualReview = emptyAltImages.length - emptyAltProductContext - emptyAltLikelyDecorative;
   const missingAltProductContext = imageElements.filter((img) => !img.hasAlt && img.productContext).length;
 
