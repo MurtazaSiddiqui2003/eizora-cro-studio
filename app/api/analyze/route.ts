@@ -150,7 +150,11 @@ function analyze(html: string, finalUrl: string) {
   const description = decodeText(attr((html.match(/<meta\b[^>]*name\s*=\s*["']description["'][^>]*>/i) || [""])[0], "content"));
   const h1s = tags(html, "h1").map((m) => decodeText(m[2])).filter(Boolean);
   const headings = ["h1", "h2", "h3"].flatMap((name) => tags(html, name).map((m) => ({ level: name, text: decodeText(m[2]) }))).filter((h) => h.text);
-  const images = [...html.matchAll(/<img\b([^>]*)>/gi)].map((m) => ({ alt: attr(m[1], "alt"), src: attr(m[1], "src") }));
+  const images = [...html.matchAll(/<img\b([^>]*)>/gi)].map((m) => ({
+    hasAlt: /(?:^|\s)alt\s*=/i.test(m[1]),
+    alt: attr(m[1], "alt"),
+    src: attr(m[1], "src"),
+  }));
   const links = tags(html, "a").map((m) => ({ text: decodeText(m[2]), href: attr(m[1], "href") }));
   const buttons = tags(html, "button").map((m) => decodeText(m[2]));
   const forms = tags(html, "form");
