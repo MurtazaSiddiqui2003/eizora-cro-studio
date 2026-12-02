@@ -161,7 +161,7 @@ function analyze(html: string, finalUrl: string) {
     const to = Number(heading.level.slice(1));
     return to > from + 1 ? [{ from: previous.level, to: heading.level, text: heading.text }] : [];
   });
-  const imageElements = [...html.matchAll(/<img\b([^>]*)>/gi)].map((m) => {
+  const imageElements = [...html.matchAll(/<img\b([^>]*)>/gi)].map((m, index) => {
     const attributes = m[1];
     const hasAlt = /(?:^|\s)alt\s*=/i.test(attributes);
     const alt = attr(attributes, "alt");
@@ -175,27 +175,33 @@ function analyze(html: string, finalUrl: string) {
     const decorativeSignal = role === "presentation" || role === "none" || ariaHidden ||
       /(^|\s)(icon|decorative|separator|divider)(\s|$)/.test(className);
     const likelyDecorative = decorativeSignal || /\.svg(?:[?#]|$)/i.test(src) && /icon|sprite|decorative|logo-mark/.test(context);
-    return { hasAlt, alt, src, className, role, ariaHidden, productContext, likelyDecorative };
+    const classification = !hasAlt ? "missing-alt" : alt ? "has-alt" : productContext ? "product-context" : likelyDecorative ? "likely-decorative" : "manual-review";
+    const reason = !hasAlt ? "No alt attribute was found." : alt ? "A non-empty alt attribute is present." : productContext ? "Empty alt with product-related markup or filename signals." : likelyDecorative ? "Empty alt with a presentation, hidden, icon, or decorative signal." : "Empty alt without a strong product or decorative signal; visual review is needed.";
+    let absoluteSrc = "";
+    try { absoluteSrc = src ? new URL(src, finalUrl).toString() : ""; } catch { absoluteSrc = ""; }
+    return { index: index + 1, hasAlt, alt, src: absoluteSrc, className: attr(attributes, "class"), role, ariaHidden, productContext, likelyDecorative, classification, reason };
   });
   const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].map((m) => ({
     text: decodeText(m[2].replace(/<[^>]*>/g, " ")),
     label: attr(m[1], "aria-label") || attr(m[1], "title"),
-    href: attr(m[1], "href"),
+    href: attr(m[1], "href"), element: "link",
   }));
   const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button\s*>/gi)].map((m) => ({
     text: decodeText(m[2].replace(/<[^>]*>/g, " ")),
-    label: attr(m[1], "aria-label") || attr(m[1], "title"),
+    label: attr(m[1], "aria-label") || attr(m[1], "title"), href: "", element: "button",
   }));
   const inputActions = [...html.matchAll(/<input\b([^>]*\btype\s*=\s*["']?(?:submit|button)["']?[^>]*)>/gi)].map((m) => ({
     text: attr(m[1], "value"),
-    label: attr(m[1], "aria-label") || attr(m[1], "title"),
+    label: attr(m[1], "aria-label") || attr(m[1], "title"), href: "", element: "input",
   }));
   const forms = tags(html, "form");
   const actionElements = [...links, ...buttons, ...inputActions].map((element) => {
     const label = (element.text + " " + element.label).trim();
     const primary = /\b(buy now|add to cart|add to bag|checkout|place order|shop now|book now|start free trial|start free|sign up|create account|subscribe|request a quote|get a quote|schedule (?:a )?demo|book (?:a )?consultation)\b/i.test(label);
     const secondary = /\b(get started|contact us|learn more|discover more|view (?:details|products)|explore|see plans|download|register|apply now)\b/i.test(label);
-    return { label, kind: primary ? "primary" : secondary ? "secondary" : "other" };
+    let destination = "";
+    try { destination = element.href ? new URL(element.href, finalUrl).toString() : ""; } catch { destination = ""; }
+    return { label: label || "(No accessible text label detected)", kind: primary ? "primary" : secondary ? "secondary" : "other", element: element.element, destination };
   });
   const primaryCtas = actionElements.filter((item) => item.kind === "primary");
   const secondaryCtas = actionElements.filter((item) => item.kind === "secondary");
@@ -239,6 +245,11 @@ function analyze(html: string, finalUrl: string) {
       linkCount: links.length, formCount: forms.length,
       ctaCount: ctas.length, primaryCtaCount: primaryCtas.length, secondaryCtaCount: secondaryCtas.length,
       hasViewport: viewport, canonical: canonical || null,
+      imageEvidence: imageElements.slice(0, 120).map((img) => ({
+        index: img.index, src: img.src, alt: img.hasAlt ? img.alt : null,
+        hasAlt: img.hasAlt, classification: img.classification, reason: img.reason, className: img.className,
+      })),
+      ctaEvidence: actionElements.filter((item) => item.kind !== "other").slice(0, 100),
     },
     findings,
     note: "This is a static HTML inspection. Image and CTA classifications are heuristic context signals, not visual verification. It may not detect JavaScript-rendered content, visual layout, analytics, actual conversion rates, or real user behavior."
