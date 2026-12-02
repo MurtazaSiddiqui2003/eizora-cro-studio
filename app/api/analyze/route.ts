@@ -178,7 +178,7 @@ function analyze(html: string, finalUrl: string) {
     const classification = !hasAlt ? "missing-alt" : alt ? "has-alt" : productContext ? "product-context" : likelyDecorative ? "likely-decorative" : "manual-review";
     const reason = !hasAlt ? "No alt attribute was found." : alt ? "A non-empty alt attribute is present." : productContext ? "Empty alt with product-related markup or filename signals." : likelyDecorative ? "Empty alt with a presentation, hidden, icon, or decorative signal." : "Empty alt without a strong product or decorative signal; visual review is needed.";
     let absoluteSrc = "";
-    try { absoluteSrc = src ? new URL(src, finalUrl).toString() : ""; } catch { absoluteSrc = ""; }
+    try { const parsed = src ? new URL(src, finalUrl) : null; absoluteSrc = parsed && ["http:", "https:"].includes(parsed.protocol) ? parsed.toString() : ""; } catch { absoluteSrc = ""; }
     return { index: index + 1, hasAlt, alt, src: absoluteSrc, className: attr(attributes, "class"), role, ariaHidden, productContext, likelyDecorative, classification, reason };
   });
   const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].map((m) => ({
@@ -200,7 +200,7 @@ function analyze(html: string, finalUrl: string) {
     const primary = /\b(buy now|add to cart|add to bag|checkout|place order|shop now|book now|start free trial|start free|sign up|create account|subscribe|request a quote|get a quote|schedule (?:a )?demo|book (?:a )?consultation)\b/i.test(label);
     const secondary = /\b(get started|contact us|learn more|discover more|view (?:details|products)|explore|see plans|download|register|apply now)\b/i.test(label);
     let destination = "";
-    try { destination = element.href ? new URL(element.href, finalUrl).toString() : ""; } catch { destination = ""; }
+    try { const parsed = element.href ? new URL(element.href, finalUrl) : null; destination = parsed && ["http:", "https:"].includes(parsed.protocol) ? parsed.toString() : ""; } catch { destination = ""; }
     return { label: label || "(No accessible text label detected)", kind: primary ? "primary" : secondary ? "secondary" : "other", element: element.element, destination };
   });
   const primaryCtas = actionElements.filter((item) => item.kind === "primary");
