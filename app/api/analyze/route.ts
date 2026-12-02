@@ -68,44 +68,66 @@ async function fetchPublicPage(startUrl: string) {
         headers: { "user-agent": "EizoraCROStudio/0.1 (+https://eizoralabs.com)", accept: "text/html,application/xhtml+xml" },
       });
     } catch (error) {
+      clearTimeout(timer);
       if (controller.signal.aborted) throw new Error("The website took too long to respond.");
       throw new Error("We couldn't reach this website. Check the URL and try again.");
-    } finally { clearTimeout(timer); }
+    }
 
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const location = response.headers.get("location");
-      if (!location || hop === REDIRECT_LIMIT) throw new Error("The website redirected too many times.");
-      current = await validatePublicUrl(new URL(location, current).toString());
-      continue;
+    try {
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get("location");
+        if (!location || hop === REDIRECT_LIMIT) throw new Error("The website redirected too many times.");
+        current = await validatePublicUrl(new URL(location, current).toString());
+        continue;
+      }
+      if (!response.ok) throw new Error(`The website responded with HTTP ${response.status}.`);
+      const type = response.headers.get("content-type") || "";
+      if (!/text\/html|application\/xhtml\+xml/i.test(type)) throw new Error("This URL did not return an HTML page.");
+      const declaredLength = Number(response.headers.get("content-length") || 0);
+      if (declaredLength > MAX_BYTES) throw new Error("The page is larger than the 2 MB analysis limit.");
+      if (!response.body) throw new Error("The website returned an empty response.");
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_BYTES) { await reader.cancel(); throw new Error("The page is larger than the 2 MB analysis limit."); }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      return { html: new TextDecoder().decode(bytes), finalUrl: current.toString(), status: response.status };
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error("The website took too long to respond while its page was downloading.");
+      throw error;
+    } finally {
+      clearTimeout(timer);
     }
-    if (!response.ok) throw new Error(`The website responded with HTTP ${response.status}.`);
-    const type = response.headers.get("content-type") || "";
-    if (!/text\/html|application\/xhtml\+xml/i.test(type)) throw new Error("This URL did not return an HTML page.");
-    const declaredLength = Number(response.headers.get("content-length") || 0);
-    if (declaredLength > MAX_BYTES) throw new Error("The page is larger than the 2 MB analysis limit.");
-    if (!response.body) throw new Error("The website returned an empty response.");
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_BYTES) { await reader.cancel(); throw new Error("The page is larger than the 2 MB analysis limit."); }
-      chunks.push(value);
-    }
-    const bytes = new Uint8Array(total);
-    let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    return { html: new TextDecoder().decode(bytes), finalUrl: current.toString(), status: response.status };
   }
   throw new Error("The website could not be reached safely.");
 }
 
 function decodeText(value: string) {
-  return value.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+  const named: Record<string, string> = {
+    nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", ndash: "–",
+    mdash: "—", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", trade: "™",
+    copy: "©", reg: "®", hellip: "…",
+  };
+  return value
+    .replace(/&([a-z]+);/gi, (match, name: string) => named[name.toLowerCase()] ?? match)
+    .replace(/&#(\d+);/g, (match, digits: string) => {
+      const point = Number(digits);
+      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
+        ? String.fromCodePoint(point) : match;
+    })
+    .replace(/&#x([\da-f]+);/gi, (match, digits: string) => {
+      const point = Number.parseInt(digits, 16);
+      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
+        ? String.fromCodePoint(point) : match;
+    })
     .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 function tags(html: string, name: string) { return [...html.matchAll(new RegExp(`<${name}\\b([^>]*)>([\\s\\S]*?)<\\/${name}\\s*>`, "gi"))]; }
@@ -113,8 +135,13 @@ function attr(source: string, name: string) {
   const match = source.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"));
   return (match?.[1] ?? match?.[2] ?? match?.[3] ?? "").trim();
 }
-function finding(id: string, title: string, category: string, severity: "High" | "Medium" | "Low" | "Info", evidence: string, recommendation: string, confidence: "High" | "Medium") {
-  return { id, title, category, severity, status: "Observed", confidence, evidence, recommendation };
+function finding(
+  id: string, title: string, category: string,
+  severity: "High" | "Medium" | "Low" | "Info",
+  evidence: string, recommendation: string,
+  confidence: "High" | "Medium", status: "Observed" | "Potential issue" = "Observed"
+) {
+  return { id, title, category, severity, status, confidence, evidence, recommendation };
 }
 
 function analyze(html: string, finalUrl: string) {
@@ -133,12 +160,14 @@ function analyze(html: string, finalUrl: string) {
   const canonical = attr((html.match(/<link\b[^>]*rel\s*=\s*["']canonical["'][^>]*>/i) || [""])[0], "href");
 
   if (!title) findings.push(finding("title-missing", "Page title not detected", "SEO & clarity", "Medium", "No non-empty <title> element was found in the returned HTML.", "Add a concise, page-specific title that communicates the page topic and brand.", "High"));
-  else if (title.length > 60) findings.push(finding("title-long", "Page title is relatively long", "SEO & clarity", "Low", `The extracted title contains ${title.length} characters.`, "Review the title for clarity and remove wording that does not help visitors identify the page.", "High"));
+  else if (title.length > 70) findings.push(finding("title-length-review", "Page title may need a search preview review", "SEO & clarity", "Info", `The extracted title contains ${title.length} characters. Search engines may display titles differently depending on device, query, and available width; character count alone does not establish a defect.`, "Preview how the title communicates the page topic and brand in search results. Shorten it only if important wording is likely to be obscured or the title feels repetitive.", "Medium", "Potential issue"));
   if (!description) findings.push(finding("description-missing", "Meta description not detected", "SEO & clarity", "Low", "No meta description was found in the returned HTML.", "Add a concise description that accurately summarizes the page and its value.", "High"));
   if (h1s.length === 0) findings.push(finding("h1-missing", "No H1 heading detected", "Content hierarchy", "Medium", "No H1 element was found in the returned HTML.", "Add a clear primary heading that communicates the page's main purpose.", "High"));
   if (h1s.length > 1) findings.push(finding("multiple-h1", "Multiple H1 headings detected", "Content hierarchy", "Low", `Found ${h1s.length} H1 headings in the returned HTML.`, "Review the heading hierarchy and ensure the page has one clearly dominant main heading where appropriate.", "High"));
-  const missingAlt = images.filter((img) => !img.alt).length;
-  if (missingAlt) findings.push(finding("image-alt", "Images missing alternative text", "Accessibility", missingAlt > 5 ? "Medium" : "Low", `${missingAlt} of ${images.length} extracted image elements have no alt text or an empty alt attribute.`, "Add meaningful alt text to informative images. Use empty alt text only for decorative images.", "High"));
+  const missingAltAttribute = images.filter((img) => !img.hasAlt).length;
+  const emptyAlt = images.filter((img) => img.hasAlt && !img.alt).length;
+  if (missingAltAttribute) findings.push(finding("image-alt-missing", "Some images have no alt attribute", "Accessibility", missingAltAttribute > 5 ? "Medium" : "Low", `${missingAltAttribute} of ${images.length} extracted image elements do not include an alt attribute. ${emptyAlt} additional images explicitly use empty alt text, which can be appropriate for decorative images.`, "Review images without an alt attribute. Add concise, meaningful descriptions to informative images; use alt=\"\" for images that are purely decorative or redundant.", "High"));
+  if (emptyAlt) findings.push(finding("image-alt-empty-review", "Empty alt text should be reviewed in context", "Accessibility", "Info", `${emptyAlt} image elements have an explicitly empty alt attribute. Empty alt text is valid for decorative images, so this count is informational rather than a confirmed accessibility issue.`, "Check whether each empty-alt image is decorative. If it conveys product, feature, or other meaningful information, provide an appropriate text alternative.", "Medium", "Potential issue"));
   if (!viewport) findings.push(finding("viewport-missing", "Mobile viewport declaration not detected", "Mobile readiness", "Medium", "No viewport meta tag was found in the returned HTML.", "Add a responsive viewport meta tag and verify the layout on real mobile screen sizes.", "High"));
   if (ctas.length === 0) findings.push(finding("cta-not-detected", "No common call-to-action label detected", "Conversion clarity", "Medium", "The returned HTML contained no button or link text matching the analyzer's common CTA phrase list.", "Review the primary action and make its label specific, visible, and aligned with the page goal. This check may miss icon-only or custom-script controls.", "Medium"));
   if (forms.length === 0) findings.push(finding("no-form", "No HTML form detected", "Conversion path", "Info", "No <form> element was found in the returned HTML.", "If the page is intended to collect leads or registrations, verify that its conversion path is clear. Forms may be rendered dynamically or handled by third-party scripts.", "Medium"));
@@ -146,7 +175,7 @@ function analyze(html: string, finalUrl: string) {
 
   return {
     url: finalUrl, analyzedAt: new Date().toISOString(),
-    page: { title: title || null, description: description || null, h1Count: h1s.length, headings: headings.slice(0, 30), imageCount: images.length, imagesMissingAlt: missingAlt, linkCount: links.length, formCount: forms.length, ctaCount: ctas.length, hasViewport: viewport, canonical: canonical || null },
+    page: { title: title || null, description: description || null, h1Count: h1s.length, headings: headings.slice(0, 30), imageCount: images.length, imagesMissingAlt: missingAltAttribute, imagesEmptyAlt: emptyAlt, linkCount: links.length, formCount: forms.length, ctaCount: ctas.length, hasViewport: viewport, canonical: canonical || null },
     findings,
     note: "This is a static HTML inspection. It may not detect content rendered by JavaScript, visual layout, analytics, actual conversion rates, or real user behavior."
   };
