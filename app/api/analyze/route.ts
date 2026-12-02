@@ -245,7 +245,7 @@ function analyze(html: string, finalUrl: string) {
       linkCount: links.length, formCount: forms.length,
       ctaCount: ctas.length, primaryCtaCount: primaryCtas.length, secondaryCtaCount: secondaryCtas.length,
       hasViewport: viewport, canonical: canonical || null,
-      imageEvidence: imageElements.slice(0, 120).map((img) => ({
+      imageEvidence: imageElements.filter((img) => img.classification !== "has-alt").slice(0, 200).map((img) => ({
         index: img.index, src: img.src, alt: img.hasAlt ? img.alt : null,
         hasAlt: img.hasAlt, classification: img.classification, reason: img.reason, className: img.className,
       })),
