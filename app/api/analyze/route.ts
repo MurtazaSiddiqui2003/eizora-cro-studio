@@ -147,41 +147,101 @@ function finding(
 function analyze(html: string, finalUrl: string) {
   const findings = [];
   const title = decodeText(tags(html, "title")[0]?.[2] || "");
-  const description = decodeText(attr((html.match(/<meta\b[^>]*name\s*=\s*["']description["'][^>]*>/i) || [""])[0], "content"));
-  const h1s = tags(html, "h1").map((m) => decodeText(m[2])).filter(Boolean);
-  const headings = ["h1", "h2", "h3"].flatMap((name) => tags(html, name).map((m) => ({ level: name, text: decodeText(m[2]) }))).filter((h) => h.text);
-  const images = [...html.matchAll(/<img\b([^>]*)>/gi)].map((m) => ({
-    hasAlt: /(?:^|\s)alt\s*=/i.test(m[1]),
-    alt: attr(m[1], "alt"),
-    src: attr(m[1], "src"),
+  const descriptionTag = (html.match(/<meta\b(?=[^>]*\bname\s*=\s*["']description["'])[^>]*>/i) || [""])[0];
+  const description = decodeText(attr(descriptionTag, "content"));
+  const headingMatches = [...html.matchAll(/<(h[1-6])\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi)];
+  const headings = headingMatches.map((m) => ({
+    level: m[1].toLowerCase(),
+    text: decodeText(m[3].replace(/<[^>]*>/g, " ")),
+  })).filter((h) => h.text);
+  const h1s = headings.filter((h) => h.level === "h1");
+  const headingSkips = headings.slice(1).flatMap((heading, index) => {
+    const previous = headings[index];
+    const from = Number(previous.level.slice(1));
+    const to = Number(heading.level.slice(1));
+    return to > from + 1 ? [{ from: previous.level, to: heading.level, text: heading.text }] : [];
+  });
+  const imageElements = [...html.matchAll(/<img\b([^>]*)>/gi)].map((m) => {
+    const attributes = m[1];
+    const hasAlt = /(?:^|\s)alt\s*=/i.test(attributes);
+    const alt = attr(attributes, "alt");
+    const src = attr(attributes, "src") || attr(attributes, "data-src") || attr(attributes, "data-lazy-src");
+    const className = attr(attributes, "class").toLowerCase();
+    const role = attr(attributes, "role").toLowerCase();
+    const ariaHidden = attr(attributes, "aria-hidden").toLowerCase() === "true";
+    const nearby = html.slice(Math.max(0, (m.index || 0) - 450), Math.min(html.length, (m.index || 0) + m[0].length + 450)).toLowerCase();
+    const context = className + " " + src.toLowerCase() + " " + nearby;
+    const productContext = /product|variant|collection-item|product-card|product__|product-image|product_image|shopify-product|woocommerce/.test(context);
+    const decorativeSignal = role === "presentation" || role === "none" || ariaHidden ||
+      /(^|\s)(icon|decorative|separator|divider)(\s|$)/.test(className);
+    const likelyDecorative = decorativeSignal || /\.svg(?:[?#]|$)/i.test(src) && /icon|sprite|decorative|logo-mark/.test(context);
+    return { hasAlt, alt, src, className, role, ariaHidden, productContext, likelyDecorative };
+  });
+  const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].map((m) => ({
+    text: decodeText(m[2].replace(/<[^>]*>/g, " ")),
+    label: attr(m[1], "aria-label") || attr(m[1], "title"),
+    href: attr(m[1], "href"),
   }));
-  const links = tags(html, "a").map((m) => ({ text: decodeText(m[2]), href: attr(m[1], "href") }));
-  const buttons = tags(html, "button").map((m) => decodeText(m[2]));
+  const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button\s*>/gi)].map((m) => ({
+    text: decodeText(m[2].replace(/<[^>]*>/g, " ")),
+    label: attr(m[1], "aria-label") || attr(m[1], "title"),
+  }));
+  const inputActions = [...html.matchAll(/<input\b([^>]*\btype\s*=\s*["']?(?:submit|button)["']?[^>]*)>/gi)].map((m) => ({
+    text: attr(m[1], "value"),
+    label: attr(m[1], "aria-label") || attr(m[1], "title"),
+  }));
   const forms = tags(html, "form");
-  const ctaPattern = /buy now|add to cart|shop now|get started|sign up|subscribe|book now|contact us|request a quote|learn more|start free|try free|checkout/i;
-  const ctas = [...links.map((x) => x.text), ...buttons].filter((x) => ctaPattern.test(x));
+  const actionElements = [...links, ...buttons, ...inputActions].map((element) => {
+    const label = (element.text + " " + element.label).trim();
+    const primary = /\b(buy now|add to cart|add to bag|checkout|place order|shop now|book now|start free trial|start free|sign up|create account|subscribe|request a quote|get a quote|schedule (?:a )?demo|book (?:a )?consultation)\b/i.test(label);
+    const secondary = /\b(get started|contact us|learn more|discover more|view (?:details|products)|explore|see plans|download|register|apply now)\b/i.test(label);
+    return { label, kind: primary ? "primary" : secondary ? "secondary" : "other" };
+  });
+  const primaryCtas = actionElements.filter((item) => item.kind === "primary");
+  const secondaryCtas = actionElements.filter((item) => item.kind === "secondary");
+  const ctas = actionElements.filter((item) => item.kind !== "other");
   const viewport = /<meta\b[^>]*name\s*=\s*["']viewport["']/i.test(html);
   const canonical = attr((html.match(/<link\b[^>]*rel\s*=\s*["']canonical["'][^>]*>/i) || [""])[0], "href");
 
+  const missingAltAttribute = imageElements.filter((img) => !img.hasAlt).length;
+  const emptyAltImages = imageElements.filter((img) => img.hasAlt && !img.alt);
+  const emptyAltProductContext = emptyAltImages.filter((img) => img.productContext).length;
+  const emptyAltLikelyDecorative = emptyAltImages.filter((img) => img.likelyDecorative).length;
+  const emptyAltManualReview = emptyAltImages.length - emptyAltProductContext - emptyAltLikelyDecorative;
+  const missingAltProductContext = imageElements.filter((img) => !img.hasAlt && img.productContext).length;
+
   if (!title) findings.push(finding("title-missing", "Page title not detected", "SEO & clarity", "Medium", "No non-empty <title> element was found in the returned HTML.", "Add a concise, page-specific title that communicates the page topic and brand.", "High"));
-  else if (title.length > 70) findings.push(finding("title-length-review", "Page title may need a search preview review", "SEO & clarity", "Info", `The extracted title contains ${title.length} characters. Search engines may display titles differently depending on device, query, and available width; character count alone does not establish a defect.`, "Preview how the title communicates the page topic and brand in search results. Shorten it only if important wording is likely to be obscured or the title feels repetitive.", "Medium", "Potential issue"));
+  else if (title.length > 70) findings.push(finding("title-length-review", "Page title may need a search preview review", "SEO & clarity", "Info", "The extracted title contains " + title.length + " characters. Search engines may display titles differently depending on device, query, and available width; character count alone does not establish a defect.", "Preview how the title communicates the page topic and brand in search results. Shorten it only if important wording is likely to be obscured or the title feels repetitive.", "Medium", "Potential issue"));
   if (!description) findings.push(finding("description-missing", "Meta description not detected", "SEO & clarity", "Low", "No meta description was found in the returned HTML.", "Add a concise description that accurately summarizes the page and its value.", "High"));
+  else if (description.length > 180) findings.push(finding("description-length-review", "Meta description may need a preview review", "SEO & clarity", "Info", "The extracted meta description contains " + description.length + " characters. Search snippets can vary and may be rewritten, so this length is a review signal rather than a fixed ranking rule.", "Preview the description on mobile and desktop. Keep the most useful page-specific information near the beginning.", "Medium", "Potential issue"));
   if (h1s.length === 0) findings.push(finding("h1-missing", "No H1 heading detected", "Content hierarchy", "Medium", "No H1 element was found in the returned HTML.", "Add a clear primary heading that communicates the page's main purpose.", "High"));
-  if (h1s.length > 1) findings.push(finding("multiple-h1", "Multiple H1 headings detected", "Content hierarchy", "Low", `Found ${h1s.length} H1 headings in the returned HTML.`, "Review the heading hierarchy and ensure the page has one clearly dominant main heading where appropriate.", "High"));
-  const missingAltAttribute = images.filter((img) => !img.hasAlt).length;
-  const emptyAlt = images.filter((img) => img.hasAlt && !img.alt).length;
-  if (missingAltAttribute) findings.push(finding("image-alt-missing", "Some images have no alt attribute", "Accessibility", missingAltAttribute > 5 ? "Medium" : "Low", `${missingAltAttribute} of ${images.length} extracted image elements do not include an alt attribute. ${emptyAlt} additional images explicitly use empty alt text, which can be appropriate for decorative images.`, "Review images without an alt attribute. Add concise, meaningful descriptions to informative images; use alt=\"\" for images that are purely decorative or redundant.", "High"));
-  if (emptyAlt) findings.push(finding("image-alt-empty-review", "Empty alt text should be reviewed in context", "Accessibility", "Info", `${emptyAlt} image elements have an explicitly empty alt attribute. Empty alt text is valid for decorative images, so this count is informational rather than a confirmed accessibility issue.`, "Check whether each empty-alt image is decorative. If it conveys product, feature, or other meaningful information, provide an appropriate text alternative.", "Medium", "Potential issue"));
+  if (h1s.length > 1) findings.push(finding("multiple-h1", "Multiple H1 headings detected", "Content hierarchy", "Info", "Found " + h1s.length + " H1 headings in the returned HTML. Multiple H1 elements are allowed in HTML; review whether the page still has a clear primary topic and logical hierarchy.", "Check that headings communicate the page structure clearly to visitors and assistive technology. Do not remove an H1 solely to satisfy a count.", "Medium", "Potential issue"));
+  if (headingSkips.length) findings.push(finding("heading-level-skips", "Heading levels may skip in the page outline", "Content hierarchy", "Low", headingSkips.length + " heading transition(s) move down by more than one level in the extracted sequence. Example: " + headingSkips[0].from + " to " + headingSkips[0].to + ".", "Review the document outline so nested sections use a logical heading order. A visual style change alone does not require changing heading semantics.", "Medium", "Potential issue"));
+  if (missingAltAttribute) findings.push(finding("image-alt-missing", "Some images have no alt attribute", "Accessibility", missingAltAttribute > 5 ? "Medium" : "Low", missingAltAttribute + " of " + imageElements.length + " extracted image elements do not include an alt attribute. " + missingAltProductContext + " of these occur in markup that looks product-related and deserve closer review.", "Review each image without alt text. Add concise descriptions to informative product and content images; use alt=\"\" for purely decorative images.", "High"));
+  if (emptyAltProductContext) findings.push(finding("image-alt-product-review", "Product-context images use empty alt text", "Accessibility", "Medium", emptyAltProductContext + " image(s) with empty alt text appear inside product-related markup or use product-related image names. This is a contextual signal, not proof that each image conveys unique information.", "Inspect these images in the page. If they show a product, color, angle, or detail that matters to shoppers, provide a useful text alternative. Keep empty alt for redundant or decorative images.", "Medium", "Potential issue"));
+  if (emptyAltManualReview) findings.push(finding("image-alt-manual-review", "Some empty-alt images need contextual review", "Accessibility", "Info", emptyAltManualReview + " image(s) have empty alt text but could not be confidently classified as decorative or product-related from their static HTML context.", "Review these images visually. Keep alt=\"\" when an image is decorative or redundant; describe it when it communicates information not available in nearby text.", "Medium", "Potential issue"));
+  if (emptyAltLikelyDecorative) findings.push(finding("image-alt-decorative", "Images appear intentionally decorative", "Accessibility", "Info", emptyAltLikelyDecorative + " image(s) with empty alt text also have decorative signals such as presentation roles, aria-hidden, or decorative/icon class names. These are not counted as confirmed defects.", "No change is suggested unless visual review shows that an image communicates meaningful content.", "Medium"));
   if (!viewport) findings.push(finding("viewport-missing", "Mobile viewport declaration not detected", "Mobile readiness", "Medium", "No viewport meta tag was found in the returned HTML.", "Add a responsive viewport meta tag and verify the layout on real mobile screen sizes.", "High"));
-  if (ctas.length === 0) findings.push(finding("cta-not-detected", "No common call-to-action label detected", "Conversion clarity", "Medium", "The returned HTML contained no button or link text matching the analyzer's common CTA phrase list.", "Review the primary action and make its label specific, visible, and aligned with the page goal. This check may miss icon-only or custom-script controls.", "Medium"));
+  if (primaryCtas.length === 0 && secondaryCtas.length === 0) findings.push(finding("cta-not-detected", "No recognizable call-to-action label detected", "Conversion clarity", "Medium", "No submitted button or link label matched the analyzer's current primary or secondary CTA phrase groups. Icon-only, custom-script, and image-based controls may not be detected.", "Review the page's main conversion action and make its label specific, visible, and aligned with the visitor's goal.", "Medium", "Potential issue"));
+  else if (primaryCtas.length === 0) findings.push(finding("primary-cta-review", "No strong primary action label detected", "Conversion clarity", "Info", "Detected " + secondaryCtas.length + " secondary or exploratory action label(s), but no clear purchase, booking, signup, or lead-generation action from the current phrase list.", "Check whether the page has a clear next step. A primary action may use custom wording or be rendered by JavaScript and therefore not appear in this static check.", "Medium", "Potential issue"));
   if (forms.length === 0) findings.push(finding("no-form", "No HTML form detected", "Conversion path", "Info", "No <form> element was found in the returned HTML.", "If the page is intended to collect leads or registrations, verify that its conversion path is clear. Forms may be rendered dynamically or handled by third-party scripts.", "Medium"));
-  if (canonical === "") findings.push(finding("canonical-missing", "Canonical link not detected", "SEO & technical", "Info", "No canonical link element was found in the returned HTML.", "If this page can be reached through multiple URLs, consider specifying its preferred canonical URL.", "High"));
+  if (!canonical) findings.push(finding("canonical-missing", "Canonical link not detected", "SEO & technical", "Info", "No canonical link element was found in the returned HTML.", "If this page can be reached through multiple URLs, consider specifying its preferred canonical URL.", "High"));
 
   return {
     url: finalUrl, analyzedAt: new Date().toISOString(),
-    page: { title: title || null, description: description || null, h1Count: h1s.length, headings: headings.slice(0, 30), imageCount: images.length, imagesMissingAlt: missingAltAttribute, imagesEmptyAlt: emptyAlt, linkCount: links.length, formCount: forms.length, ctaCount: ctas.length, hasViewport: viewport, canonical: canonical || null },
+    page: {
+      title: title || null, description: description || null,
+      h1Count: h1s.length, headings: headings.slice(0, 40),
+      imageCount: imageElements.length, imagesMissingAlt: missingAltAttribute,
+      imagesEmptyAlt: emptyAltImages.length, imagesEmptyAltProductContext: emptyAltProductContext,
+      imagesEmptyAltLikelyDecorative: emptyAltLikelyDecorative, imagesEmptyAltManualReview: emptyAltManualReview,
+      imagesMissingAltProductContext: missingAltProductContext,
+      linkCount: links.length, formCount: forms.length,
+      ctaCount: ctas.length, primaryCtaCount: primaryCtas.length, secondaryCtaCount: secondaryCtas.length,
+      hasViewport: viewport, canonical: canonical || null,
+    },
     findings,
-    note: "This is a static HTML inspection. It may not detect content rendered by JavaScript, visual layout, analytics, actual conversion rates, or real user behavior."
+    note: "This is a static HTML inspection. Image and CTA classifications are heuristic context signals, not visual verification. It may not detect JavaScript-rendered content, visual layout, analytics, actual conversion rates, or real user behavior."
   };
 }
 
