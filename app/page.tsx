@@ -48,16 +48,42 @@ function Overview({ onStart }: { onStart: () => void }) {
   </div>;
 }
 
+type AuditResult = {
+  url: string; analyzedAt: string; note: string;
+  page: { title: string | null; description: string | null; h1Count: number; headings: { level: string; text: string }[]; imageCount: number; imagesMissingAlt: number; linkCount: number; formCount: number; ctaCount: number; hasViewport: boolean; canonical: string | null };
+  findings: { id: string; title: string; category: string; severity: string; status: string; confidence: string; evidence: string; recommendation: string }[];
+};
 function NewAudit() {
   const [url, setUrl] = useState(""); const [type, setType] = useState("Full website");
+  const [loading, setLoading] = useState(false); const [error, setError] = useState(""); const [result, setResult] = useState<AuditResult | null>(null);
   const types = [{ name: "Full website", desc: "A broad look at your website", icon: Globe2 }, { name: "Landing page", desc: "Focus on one campaign page", icon: Target }, { name: "E-commerce", desc: "Product and shopping journey", icon: ShoppingBag }];
-  return <div className="page-content inner-page"><div className="eyebrow"><span className="eyebrow-line" /> WEBSITE ANALYSIS</div><h1>Start a <span>new audit.</span></h1><p className="page-subtitle">Choose what you want to examine. We’ll build your evidence-led audit workflow here.</p>
+  async function runAudit() {
+    setLoading(true); setError(""); setResult(null);
+    try {
+      const response = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "The analysis could not be completed.");
+      setResult(data);
+    } catch (err) { setError(err instanceof Error ? err.message : "Something went wrong. Please try again."); }
+    finally { setLoading(false); }
+  }
+  return <div className="page-content inner-page"><div className="eyebrow"><span className="eyebrow-line" /> WEBSITE ANALYSIS</div><h1>Start a <span>new audit.</span></h1><p className="page-subtitle">Enter a public website URL and inspect its page structure and conversion signals.</p>
     <div className="audit-form-card"><div className="form-step"><span>01</span><div><h2>Which website should we look at?</h2><p>Enter the public URL you want to analyze.</p></div></div>
-      <label className="field-label" htmlFor="website-url">WEBSITE URL</label><div className="url-field"><Globe2 size={18} /><input id="website-url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://yourwebsite.com" /><span className="url-secure"><ShieldCheck size={14} /> Public URL</span></div>
-      <div className="form-step form-step-two"><span>02</span><div><h2>Choose your audit scope</h2><p>You’ll be able to refine the pages and checks later.</p></div></div>
-      <div className="audit-types">{types.map(({ name, desc, icon: Icon }) => <button key={name} className={`audit-type ${type === name ? "audit-type-active" : ""}`} onClick={() => setType(name)}><span className="type-icon"><Icon size={18} /></span><span><strong>{name}</strong><small>{desc}</small></span><span className="type-radio" /></button>)}</div>
+      <label className="field-label" htmlFor="website-url">WEBSITE URL</label><div className="url-field"><Globe2 size={18} /><input id="website-url" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && url.trim() && !loading) runAudit(); }} placeholder="https://yourwebsite.com" /><span className="url-secure"><ShieldCheck size={14} /> Public URL</span></div>
+      <div className="form-step form-step-two"><span>02</span><div><h2>Choose your audit scope</h2><p>The first analyzer currently inspects the submitted page's HTML.</p></div></div>
+      <div className="audit-types">{types.map(({ name, desc, icon: Icon }) => <button key={name} type="button" className={`audit-type ${type === name ? "audit-type-active" : ""}`} onClick={() => setType(name)}><span className="type-icon"><Icon size={18} /></span><span><strong>{name}</strong><small>{desc}</small></span><span className="type-radio" /></button>)}</div>
       <div className="form-footer"><span><ShieldCheck size={15} /> No account required to get started</span><button className="primary-button" onClick={runAudit} disabled={loading || !url.trim()}>{loading ? "Analyzing website…" : "Run website analysis"} <ArrowRight size={16} /></button></div>
-      <div className="coming-note"><Clock3 size={14} /> The live analysis engine is the next milestone. This screen is the starting workflow.</div>
+      {error && <div className="analysis-error" role="alert">{error}</div>}
+      {loading && <div className="analysis-loading"><span className="loading-pulse" /> Fetching the public page and checking its HTML…</div>}
+      {result && <div className="analysis-results">
+        <div className="results-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> ANALYSIS COMPLETE</div><h2>{result.page.title || "Untitled page"}</h2><p>{result.url}</p></div><span className="result-count">{result.findings.length} findings</span></div>
+        <div className="page-facts">
+          <div><strong>{result.page.h1Count}</strong><span>H1 headings</span></div><div><strong>{result.page.imageCount}</strong><span>Images</span></div><div><strong>{result.page.imagesMissingAlt}</strong><span>Missing alt</span></div><div><strong>{result.page.ctaCount}</strong><span>CTA labels</span></div><div><strong>{result.page.linkCount}</strong><span>Links</span></div><div><strong>{result.page.formCount}</strong><span>Forms</span></div>
+        </div>
+        <div className="findings-list">{result.findings.length ? result.findings.map(item => <article className="finding-card" key={item.id}><div className="finding-top"><span className="finding-category">{item.category}</span><span className={`severity severity-${item.severity.toLowerCase()}`}>{item.severity}</span></div><h3>{item.title}</h3><p className="finding-evidence"><strong>Observed evidence:</strong> {item.evidence}</p><p><strong>Recommendation:</strong> {item.recommendation}</p><div className="finding-meta"><span>{item.status}</span><span>Confidence: {item.confidence}</span></div></article>) : <p>No issues were detected by these initial checks. This does not mean the page is fully optimized.</p>}</div>
+        <p className="analysis-disclaimer"><ShieldCheck size={15} /> {result.note}</p>
+      </div>}
+      <div className="coming-note"><Clock3 size={14} /> Static HTML inspection only. JavaScript-rendered content and visual/mobile behavior are not yet assessed.</div>
     </div>
   </div>;
 }
