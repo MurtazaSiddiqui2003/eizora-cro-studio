@@ -32,5 +32,9 @@ Install dependencies with npm install, then run npm run dev. Open http://localho
 
 ## Current status
 
-Milestone 1 — Project foundation and responsive dashboard shell.
-The live website analysis engine is not implemented yet; it is the next milestone.
+Milestone 1 — Project foundation and responsive dashboard shell: complete.
+Milestone 2 — First static HTML website analyzer: implemented.
+
+The analyzer validates public HTTP(S) URLs, blocks local/private network targets, revalidates redirects, limits response size, and extracts basic page structure and conversion signals. Findings are based on returned HTML and include evidence, severity, confidence, and recommendations.
+
+Limitations: this is not a browser-rendered audit. It does not measure Core Web Vitals, inspect JavaScript-rendered content, assess visual layout or real mobile behavior, access analytics, or estimate conversion rates. Audit history and report persistence are not implemented yet.
