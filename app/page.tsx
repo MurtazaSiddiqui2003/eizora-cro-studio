@@ -59,7 +59,8 @@ function EvidenceImage({ image }: { image: ImageEvidence }) {
   const [failed, setFailed] = useState(false);
   if (!image.src) return <div className="image-preview-missing">No usable image URL found in static HTML</div>;
   if (failed) return <a className="image-preview-missing image-preview-link" href={image.src} target="_blank" rel="noreferrer">Preview blocked by source · Open image</a>;
-  // eslint-disable-next-line @next/next/no-img-element -- arbitrary customer image URLs are intentionally previewed without remote image configuration or an image proxy.\n  return <a href={image.src} target="_blank" rel="noreferrer" aria-label={"Open image " + image.index + " in a new tab"}><img className="image-evidence-preview" src={image.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /></a>;
+  // eslint-disable-next-line @next/next/no-img-element -- arbitrary customer image URLs are intentionally previewed without remote image configuration or an image proxy.
+  return <a href={image.src} target="_blank" rel="noreferrer" aria-label={"Open image " + image.index + " in a new tab"}><img className="image-evidence-preview" src={image.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /></a>;
 }
 function EvidenceExplorer({ page }: { page: AuditPage }) {
   const [filter, setFilter] = useState("all");
