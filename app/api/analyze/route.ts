@@ -165,8 +165,9 @@ function analyze(html: string, finalUrl: string) {
     const attributes = m[1];
     const hasAlt = /(?:^|\s)alt\s*=/i.test(attributes);
     const alt = attr(attributes, "alt");
-    const srcset = attr(attributes, "srcset") || attr(attributes, "data-srcset");
-    const srcCandidate = attr(attributes, "src") || attr(attributes, "data-src") || attr(attributes, "data-lazy-src") || attr(attributes, "data-original") || attr(attributes, "data-image") || (srcset ? srcset.split(",")[0].trim().split(/\s+/)[0] : "");
+    const srcset = attr(attributes, "srcset") || attr(attributes, "data-srcset") || attr(attributes, "data-lazy-srcset") || attr(attributes, "data-flickity-lazyload");
+    const srcCandidateRaw = attr(attributes, "src") || attr(attributes, "data-src") || attr(attributes, "data-lazy-src") || attr(attributes, "data-original") || attr(attributes, "data-image") || attr(attributes, "data-zoom-image") || attr(attributes, "data-flickity-lazyload") || attr(attributes, "data-bg") || attr(attributes, "data-background") || (srcset ? srcset.split(",")[0].trim().split(/\s+/)[0] : "");
+    const srcCandidate = decodeText(srcCandidateRaw).replace(/^['"]|['"]$/g, "").trim();
     const className = attr(attributes, "class").toLowerCase();
     const role = attr(attributes, "role").toLowerCase();
     const ariaHidden = attr(attributes, "aria-hidden").toLowerCase() === "true";
@@ -187,7 +188,7 @@ function analyze(html: string, finalUrl: string) {
     const ancestors = stack.slice(-4).map((entry) => entry.tag + " " + attr(entry.attrs, "class") + " " + attr(entry.attrs, "id") + " " + attr(entry.attrs, "data-testid")).join(" ").toLowerCase();
     const ownContext = className + " " + attr(attributes, "id").toLowerCase() + " " + srcCandidate.toLowerCase();
     const blockedContext = /\b(collection|collection-grid|collection-list|blog|article|post|journal|navigation|navbar|header|footer|menu|breadcrumb|recommendation|related-products)\b/.test(ancestors);
-    const productDetailContext = !blockedContext && /product__media|product-media|product-gallery|product-single|product_detail|product-detail|data-product-media|data-product-image|product-main-image/.test(ownContext + " " + ancestors);
+    const productDetailContext = !blockedContext && /product__media|product-media|product-gallery|product-single|product_detail|product-detail|data-product-media|data-product-image|product-main-image|product__photo|product__image-wrapper|product-gallery__image|product-single__media|product__media-item|product__media-list|product-media-container/.test(ownContext + " " + ancestors);
     const contentContext = /\b(collection|collection-grid|collection-list|blog|article|post|journal|navigation|navbar|header|footer|menu|breadcrumb)\b/.test(ancestors + " " + ownContext) || /\b(nav|navigation|nav-thumb|thumbnail|thumb|menu-item|header-logo|footer-logo)\b/.test(ownContext);
     const decorativeSignal = role === "presentation" || role === "none" || ariaHidden ||
       /(^|[\s_-])(decorative|separator|divider|spacer)([\s_-]|$)/.test(className);
@@ -204,20 +205,27 @@ function analyze(html: string, finalUrl: string) {
   }));
   const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button\s*>/gi)].map((m) => ({
     text: decodeText(m[2].replace(/<[^>]*>/g, " ")),
-    label: attr(m[1], "aria-label") || attr(m[1], "title"), href: "", element: "button",
+    label: attr(m[1], "aria-label") || attr(m[1], "title"), href: attr(m[1], "formaction"), formMethod: attr(m[1], "formmethod"), element: "button",
   }));
   const inputActions = [...html.matchAll(/<input\b([^>]*\btype\s*=\s*["']?(?:submit|button)["']?[^>]*)>/gi)].map((m) => ({
     text: attr(m[1], "value"),
-    label: attr(m[1], "aria-label") || attr(m[1], "title"), href: "", element: "input",
+    label: attr(m[1], "aria-label") || attr(m[1], "title"), href: attr(m[1], "formaction"), formMethod: attr(m[1], "formmethod"), element: "input",
   }));
-  const forms = tags(html, "form");
+  const forms = tags(html, "form");\n  const formEvidence = forms.map((m) => ({ action: attr(m[1], "action"), method: (attr(m[1], "method") || "get").toLowerCase(), id: attr(m[1], "id") }));
   const actionElements = [...links, ...buttons, ...inputActions].map((element) => {
     const label = (element.text + " " + element.label).trim();
     const primary = /\b(buy now|add to cart|add to bag|checkout|place order|shop now|book now|start free trial|start free|sign up|create account|subscribe|request a quote|get a quote|schedule (?:a )?demo|book (?:a )?consultation)\b/i.test(label);
     const secondary = /\b(get started|contact us|learn more|discover more|view (?:details|products)|explore|see plans|download|register|apply now)\b/i.test(label);
     let destination = "";
     try { const parsed = element.href ? new URL(element.href, finalUrl) : null; destination = parsed && ["http:", "https:"].includes(parsed.protocol) ? parsed.toString() : ""; } catch { destination = ""; }
-    return { label: label || "(No accessible text label detected)", kind: primary ? "primary" : secondary ? "secondary" : "other", element: element.element, destination };
+        let formAction = "";
+    let formMethod = element.formMethod || "";
+    if (!element.href && (element.element === "button" || element.element === "input")) {
+      const tagPattern = element.element === "button" ? /<button\b[^>]*>[\s\S]*?<\/button\s*>/gi : /<input\b[^>]*>/gi;
+      const matchIndex = actionElements.length;
+      void tagPattern; void matchIndex;
+    }
+    return { label: label || "(No accessible text label detected)", kind: primary ? "primary" : secondary ? "secondary" : "other", element: element.element, destination, formMethod };
   });
   const primaryCtas = actionElements.filter((item) => item.kind === "primary");
   const secondaryCtas = actionElements.filter((item) => item.kind === "secondary");
@@ -266,7 +274,7 @@ function analyze(html: string, finalUrl: string) {
         index: img.index, src: img.src, alt: img.hasAlt ? img.alt : null,
         hasAlt: img.hasAlt, classification: img.classification, reason: img.reason, className: img.className,
       })),
-      ctaEvidence: actionElements.filter((item) => item.kind !== "other").slice(0, 100),
+      ctaEvidence: actionElements.filter((item) => item.kind !== "other").slice(0, 100), formEvidence: formEvidence.map((form) => ({ action: (() => { try { const u = form.action ? new URL(form.action, finalUrl) : new URL(finalUrl); return ["http:", "https:"].includes(u.protocol) ? u.toString() : ""; } catch { return ""; } })(), method: form.method, id: form.id })).slice(0, 50),
     },
     findings,
     note: "This is a static HTML inspection. Image and CTA classifications are heuristic context signals, not visual verification. It may not detect JavaScript-rendered content, visual layout, analytics, actual conversion rates, or real user behavior."
