@@ -219,7 +219,8 @@ function analyze(html: string, finalUrl: string) {
     const secondary = /\b(get started|contact us|learn more|discover more|view (?:details|products)|explore|see plans|download|register|apply now)\b/i.test(label);
     let destination = "";
     try { const parsed = element.href ? new URL(element.href, finalUrl) : null; destination = parsed && ["http:", "https:"].includes(parsed.protocol) ? parsed.toString() : ""; } catch { destination = ""; }
-        const formMethod = element.formMethod || "";\n    return { label: label || "(No accessible text label detected)", kind: primary ? "primary" : secondary ? "secondary" : "other", element: element.element, destination, formMethod };
+        const formMethod = element.formMethod || "";
+    return { label: label || "(No accessible text label detected)", kind: primary ? "primary" : secondary ? "secondary" : "other", element: element.element, destination, formMethod };
   });
   const primaryCtas = actionElements.filter((item) => item.kind === "primary");
   const secondaryCtas = actionElements.filter((item) => item.kind === "secondary");
