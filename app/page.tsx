@@ -49,13 +49,13 @@ function Overview({ onStart }: { onStart: () => void }) {
 }
 
 type ImageEvidence = { index: number; src: string; alt: string | null; hasAlt: boolean; classification: string; reason: string; className: string };
-type CtaEvidence = { label: string; kind: string; element: string; destination: string };
-type AuditPage = { title: string | null; description: string | null; h1Count: number; headings: { level: string; text: string }[]; imageCount: number; imagesMissingAlt: number; imagesEmptyAlt: number; imagesEmptyAltProductContext: number; imagesEmptyAltContentContext: number; imagesEmptyAltLikelyDecorative: number; imagesEmptyAltManualReview: number; imagesMissingAltProductContext: number; linkCount: number; formCount: number; ctaCount: number; primaryCtaCount: number; secondaryCtaCount: number; hasViewport: boolean; canonical: string | null; imageEvidence: ImageEvidence[]; ctaEvidence: CtaEvidence[] };
+type CtaEvidence = { label: string; kind: string; element: string; destination: string; formMethod?: string };
+type AuditPage = { title: string | null; description: string | null; h1Count: number; headings: { level: string; text: string }[]; imageCount: number; imagesMissingAlt: number; imagesEmptyAlt: number; imagesEmptyAltProductContext: number; imagesEmptyAltContentContext: number; imagesEmptyAltLikelyDecorative: number; imagesEmptyAltManualReview: number; imagesMissingAltProductContext: number; linkCount: number; formCount: number; ctaCount: number; primaryCtaCount: number; secondaryCtaCount: number; hasViewport: boolean; canonical: string | null; imageEvidence: ImageEvidence[]; ctaEvidence: CtaEvidence[]; formEvidence: { action: string; method: string; id: string }[] };
 type AuditResult = {
   url: string; analyzedAt: string; note: string; page: AuditPage;
   findings: { id: string; title: string; category: string; severity: string; status: string; confidence: string; evidence: string; recommendation: string }[];
 };
-function EvidenceExplorer({ page }: { page: AuditPage }) {
+function EvidenceImage({ image }: { image: ImageEvidence }) {\n  const [failed, setFailed] = useState(false);\n  if (!image.src) return <div className="image-preview-missing">No usable image URL found in static HTML</div>;\n  if (failed) return <a className="image-preview-missing image-preview-link" href={image.src} target="_blank" rel="noreferrer">Preview blocked by source · Open image</a>;\n  return <a href={image.src} target="_blank" rel="noreferrer" aria-label={"Open image " + image.index + " in a new tab"}><img className="image-evidence-preview" src={image.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /></a>;\n}\nfunction EvidenceExplorer({ page }: { page: AuditPage }) {
   const [filter, setFilter] = useState("all");
   const [reviewed, setReviewed] = useState<Record<number, boolean>>({});
   const filteredImages = page.imageEvidence.filter((image) => filter === "all" || image.classification === filter);
@@ -68,7 +68,7 @@ function EvidenceExplorer({ page }: { page: AuditPage }) {
         <div className="evidence-filters">{filters.map((item) => <button key={item.id} className={filter === item.id ? "evidence-filter active" : "evidence-filter"} onClick={() => setFilter(item.id)}>{item.label}</button>)}</div>
         {filteredImages.length ? <div className="image-evidence-list">{filteredImages.map((image) => <article className="image-evidence-card" key={image.index}>
           <div className="evidence-item-top"><strong>Image #{image.index}</strong><span className={"evidence-tag " + image.classification}>{image.classification.replaceAll("-", " ")}</span></div>
-          <div className="image-preview-wrap">{image.src ? <a href={image.src} target="_blank" rel="noreferrer" aria-label={"Open image " + image.index + " in a new tab"}><img className="image-evidence-preview" src={image.src} alt="" loading="lazy" referrerPolicy="no-referrer" /></a> : <div className="image-preview-missing">Preview unavailable</div>}<div><p><b>Alt attribute:</b> {image.hasAlt ? (image.alt ? image.alt : <i>Present but empty</i>) : <i>Not present</i>}</p><p><b>Why classified:</b> {image.reason}</p></div></div>
+          <div className="image-preview-wrap"><EvidenceImage image={image} /><div><p><b>Alt attribute:</b> {image.hasAlt ? (image.alt ? image.alt : <i>Present but empty</i>) : <i>Not present</i>}</p><p><b>Why classified:</b> {image.reason}</p></div></div>
           {image.className && <p><b>Class:</b> <code>{image.className}</code></p>}
           {image.src && <p className="evidence-source"><b>Image source:</b> <a href={image.src} target="_blank" rel="noreferrer">{image.src}</a></p>}
           <button className={reviewed[image.index] ? "review-toggle reviewed" : "review-toggle"} onClick={() => setReviewed((current) => ({ ...current, [image.index]: !current[image.index] }))}>{reviewed[image.index] ? "✓ Reviewed" : "Mark as reviewed"}</button>
@@ -81,10 +81,10 @@ function EvidenceExplorer({ page }: { page: AuditPage }) {
       <div className="evidence-body">
         {page.ctaEvidence.length ? <div className="cta-evidence-list">{page.ctaEvidence.map((cta, index) => <article className="cta-evidence-card" key={index}>
           <div className="evidence-item-top"><strong>{cta.label}</strong><span className={"evidence-tag " + cta.kind}>{cta.kind}</span></div>
-          <p><b>Element:</b> {cta.element}</p>
+          <p><b>Element:</b> {cta.element}{cta.formMethod ? " · form method: " + cta.formMethod.toUpperCase() : ""}</p>
           {cta.destination ? <p className="evidence-source"><b>Destination:</b> <a href={cta.destination} target="_blank" rel="noreferrer">{cta.destination}</a></p> : <p><b>Destination:</b> No link destination detected for this element.</p>}
         </article>)}</div> : <p className="evidence-empty">No CTA labels matched the current phrase groups. Custom wording and JavaScript controls may not be detected.</p>}
-        <p className="evidence-footnote">CTA matching uses a phrase list. A matched label is not proof that the action is visually prominent or works correctly.</p>
+        {page.formEvidence.length > 0 && <div className="form-evidence"><strong>Detected form destinations</strong>{page.formEvidence.map((form, index) => <p key={index}><b>{form.method.toUpperCase()}</b> · {form.action || "Current page"}{form.id ? " · #" + form.id : ""}</p>)}</div>}<p className="evidence-footnote">CTA matching uses a phrase list. A matched label is not proof that the action is visually prominent or works correctly.</p>
       </div>
     </details>
     <details className="evidence-group">
