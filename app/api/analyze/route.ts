@@ -211,7 +211,8 @@ function analyze(html: string, finalUrl: string) {
     text: attr(m[1], "value"),
     label: attr(m[1], "aria-label") || attr(m[1], "title"), href: attr(m[1], "formaction"), formMethod: attr(m[1], "formmethod"), element: "input",
   }));
-  const forms = tags(html, "form");\n  const formEvidence = forms.map((m) => ({ action: attr(m[1], "action"), method: (attr(m[1], "method") || "get").toLowerCase(), id: attr(m[1], "id") }));
+  const forms = tags(html, "form");
+  const formEvidence = forms.map((m) => ({ action: attr(m[1], "action"), method: (attr(m[1], "method") || "get").toLowerCase(), id: attr(m[1], "id") }));
   const actionElements = [...links, ...buttons, ...inputActions].map((element) => {
     const label = (element.text + " " + element.label).trim();
     const primary = /\b(buy now|add to cart|add to bag|checkout|place order|shop now|book now|start free trial|start free|sign up|create account|subscribe|request a quote|get a quote|schedule (?:a )?demo|book (?:a )?consultation)\b/i.test(label);
