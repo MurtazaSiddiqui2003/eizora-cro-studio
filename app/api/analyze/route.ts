@@ -67,7 +67,7 @@ async function fetchPublicPage(startUrl: string) {
         signal: controller.signal,
         headers: { "user-agent": "EizoraCROStudio/0.1 (+https://eizoralabs.com)", accept: "text/html,application/xhtml+xml" },
       });
-    } catch (error) {
+    } catch {
       clearTimeout(timer);
       if (controller.signal.aborted) throw new Error("The website took too long to respond.");
       throw new Error("We couldn't reach this website. Check the URL and try again.");
