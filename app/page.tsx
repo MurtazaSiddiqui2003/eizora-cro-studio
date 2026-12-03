@@ -55,7 +55,13 @@ type AuditResult = {
   url: string; analyzedAt: string; note: string; page: AuditPage;
   findings: { id: string; title: string; category: string; severity: string; status: string; confidence: string; evidence: string; recommendation: string }[];
 };
-function EvidenceImage({ image }: { image: ImageEvidence }) {\n  const [failed, setFailed] = useState(false);\n  if (!image.src) return <div className="image-preview-missing">No usable image URL found in static HTML</div>;\n  if (failed) return <a className="image-preview-missing image-preview-link" href={image.src} target="_blank" rel="noreferrer">Preview blocked by source · Open image</a>;\n  return <a href={image.src} target="_blank" rel="noreferrer" aria-label={"Open image " + image.index + " in a new tab"}><img className="image-evidence-preview" src={image.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /></a>;\n}\nfunction EvidenceExplorer({ page }: { page: AuditPage }) {
+function EvidenceImage({ image }: { image: ImageEvidence }) {
+  const [failed, setFailed] = useState(false);
+  if (!image.src) return <div className="image-preview-missing">No usable image URL found in static HTML</div>;
+  if (failed) return <a className="image-preview-missing image-preview-link" href={image.src} target="_blank" rel="noreferrer">Preview blocked by source · Open image</a>;
+  return <a href={image.src} target="_blank" rel="noreferrer" aria-label={"Open image " + image.index + " in a new tab"}><img className="image-evidence-preview" src={image.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /></a>;
+}
+function EvidenceExplorer({ page }: { page: AuditPage }) {
   const [filter, setFilter] = useState("all");
   const [reviewed, setReviewed] = useState<Record<number, boolean>>({});
   const filteredImages = page.imageEvidence.filter((image) => filter === "all" || image.classification === filter);
