@@ -201,7 +201,7 @@ function analyze(html: string, finalUrl: string) {
   const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].map((m) => ({
     text: decodeText(m[2].replace(/<[^>]*>/g, " ")),
     label: attr(m[1], "aria-label") || attr(m[1], "title"),
-    href: attr(m[1], "href"), element: "link",
+    href: attr(m[1], "href"), formMethod: "", element: "link",
   }));
   const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button\s*>/gi)].map((m) => ({
     text: decodeText(m[2].replace(/<[^>]*>/g, " ")),
@@ -218,14 +218,7 @@ function analyze(html: string, finalUrl: string) {
     const secondary = /\b(get started|contact us|learn more|discover more|view (?:details|products)|explore|see plans|download|register|apply now)\b/i.test(label);
     let destination = "";
     try { const parsed = element.href ? new URL(element.href, finalUrl) : null; destination = parsed && ["http:", "https:"].includes(parsed.protocol) ? parsed.toString() : ""; } catch { destination = ""; }
-        let formAction = "";
-    let formMethod = element.formMethod || "";
-    if (!element.href && (element.element === "button" || element.element === "input")) {
-      const tagPattern = element.element === "button" ? /<button\b[^>]*>[\s\S]*?<\/button\s*>/gi : /<input\b[^>]*>/gi;
-      const matchIndex = actionElements.length;
-      void tagPattern; void matchIndex;
-    }
-    return { label: label || "(No accessible text label detected)", kind: primary ? "primary" : secondary ? "secondary" : "other", element: element.element, destination, formMethod };
+        const formMethod = element.formMethod || "";\n    return { label: label || "(No accessible text label detected)", kind: primary ? "primary" : secondary ? "secondary" : "other", element: element.element, destination, formMethod };
   });
   const primaryCtas = actionElements.filter((item) => item.kind === "primary");
   const secondaryCtas = actionElements.filter((item) => item.kind === "secondary");
