@@ -59,7 +59,7 @@ function EvidenceImage({ image }: { image: ImageEvidence }) {
   const [failed, setFailed] = useState(false);
   if (!image.src) return <div className="image-preview-missing">No usable image URL found in static HTML</div>;
   if (failed) return <a className="image-preview-missing image-preview-link" href={image.src} target="_blank" rel="noreferrer">Preview blocked by source · Open image</a>;
-  return <a href={image.src} target="_blank" rel="noreferrer" aria-label={"Open image " + image.index + " in a new tab"}><img className="image-evidence-preview" src={image.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /></a>;
+  // eslint-disable-next-line @next/next/no-img-element -- arbitrary customer image URLs are intentionally previewed without remote image configuration or an image proxy.\n  return <a href={image.src} target="_blank" rel="noreferrer" aria-label={"Open image " + image.index + " in a new tab"}><img className="image-evidence-preview" src={image.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /></a>;
 }
 function EvidenceExplorer({ page }: { page: AuditPage }) {
   const [filter, setFilter] = useState("all");
@@ -118,7 +118,7 @@ function NewAudit() {
   return <div className="page-content inner-page"><div className="eyebrow"><span className="eyebrow-line" /> WEBSITE ANALYSIS</div><h1>Start a <span>new audit.</span></h1><p className="page-subtitle">Enter a public website URL and inspect its page structure and conversion signals.</p>
     <div className="audit-form-card"><div className="form-step"><span>01</span><div><h2>Which website should we look at?</h2><p>Enter the public URL you want to analyze.</p></div></div>
       <label className="field-label" htmlFor="website-url">WEBSITE URL</label><div className="url-field"><Globe2 size={18} /><input id="website-url" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && url.trim() && !loading) runAudit(); }} placeholder="https://yourwebsite.com" /><span className="url-secure"><ShieldCheck size={14} /> Public URL</span></div>
-      <div className="form-step form-step-two"><span>02</span><div><h2>Choose your audit scope</h2><p>The first analyzer currently inspects the submitted page's HTML.</p></div></div>
+      <div className="form-step form-step-two"><span>02</span><div><h2>Choose your audit scope</h2><p>The first analyzer currently inspects the submitted page&apos;s HTML.</p></div></div>
       <div className="audit-types">{types.map(({ name, desc, icon: Icon }) => <button key={name} type="button" className={`audit-type ${type === name ? "audit-type-active" : ""}`} onClick={() => setType(name)}><span className="type-icon"><Icon size={18} /></span><span><strong>{name}</strong><small>{desc}</small></span><span className="type-radio" /></button>)}</div>
       <div className="form-footer"><span><ShieldCheck size={15} /> No account required to get started</span><button className="primary-button" onClick={runAudit} disabled={loading || !url.trim()}>{loading ? "Analyzing website…" : "Run website analysis"} <ArrowRight size={16} /></button></div>
       {error && <div className="analysis-error" role="alert">{error}</div>}
