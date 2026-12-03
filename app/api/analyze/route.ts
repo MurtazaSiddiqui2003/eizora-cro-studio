@@ -188,7 +188,7 @@ function analyze(html: string, finalUrl: string) {
     const ownContext = className + " " + attr(attributes, "id").toLowerCase() + " " + srcCandidate.toLowerCase();
     const blockedContext = /\b(collection|collection-grid|collection-list|blog|article|post|journal|navigation|navbar|header|footer|menu|breadcrumb|recommendation|related-products)\b/.test(ancestors);
     const productDetailContext = !blockedContext && /product__media|product-media|product-gallery|product-single|product_detail|product-detail|data-product-media|data-product-image|product-main-image/.test(ownContext + " " + ancestors);
-    const contentContext = /\b(collection|collection-grid|collection-list|blog|article|post|journal|navigation|navbar|header|footer|menu|breadcrumb)\b/.test(ancestors);
+    const contentContext = /\b(collection|collection-grid|collection-list|blog|article|post|journal|navigation|navbar|header|footer|menu|breadcrumb)\b/.test(ancestors + " " + ownContext) || /\b(nav|navigation|nav-thumb|thumbnail|thumb|menu-item|header-logo|footer-logo)\b/.test(ownContext);
     const decorativeSignal = role === "presentation" || role === "none" || ariaHidden ||
       /(^|[\s_-])(decorative|separator|divider|spacer)([\s_-]|$)/.test(className);
     const classification = !hasAlt ? "missing-alt" : alt ? "has-alt" : productDetailContext ? "product-context" : contentContext ? "content-context" : decorativeSignal ? "likely-decorative" : "manual-review";
